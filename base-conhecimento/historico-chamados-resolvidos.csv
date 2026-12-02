@@ -1,0 +1,13 @@
+id_chamado,data,categoria,prioridade,resumo,causa_raiz,solucao_aplicada,tempo_resolucao_h,equipe
+CH-20260901-0012,2026-09-01,tecnico,critica,Login indisponível para 3 clientes Enterprise,Segredo OAuth expirado,Renovado AUTH_CLIENT_SECRET e reiniciado auth-api,1.5,Suporte Técnico
+CH-20260903-0027,2026-09-03,financeiro,alta,Cobrança duplicada no cartão,Retry do gateway após timeout,Estorno da 2ª transação (ID RF-88213),4,Financeiro
+CH-20260905-0031,2026-09-05,tecnico,alta,Pedidos não chegam no ERP do cliente,Endpoint do cliente respondendo 504,Entregas pausadas e reprocessadas após correção do cliente,6,Suporte Técnico
+CH-20260910-0044,2026-09-10,comercial,baixa,Orçamento para 120 usuários,—,Encaminhado ao executivo sênior; proposta enviada,20,Comercial
+CH-20260912-0052,2026-09-12,tecnico,alta,Sistema lento no fechamento do mês,Relatório novo sem índice em pedidos,Índice criado em pedidos(empresa_id; data),3,Suporte Técnico
+CH-20260918-0068,2026-09-18,tecnico,media,Exportação de relatório vazia,Filtro de período sem dados,Orientação ao cliente,1,Suporte Técnico
+CH-20260922-0075,2026-09-22,financeiro,media,Valor da fatura diferente do plano,Mudança de plano sem pró-rata,Nota de crédito proporcional emitida,5,Financeiro
+CH-20260925-0081,2026-09-25,tecnico,critica,Erro 500 no login após deploy,Migração pendente,Rollback do deploy e migração executada,0.8,Suporte Técnico
+CH-20261002-0093,2026-10-02,tecnico,alta,Webhook retornando 429,Limite de taxa da API parceira,Batch reduzido e backoff exponencial,7,Suporte Técnico
+CH-20261008-0104,2026-10-08,comercial,baixa,Dúvida sobre período de teste,—,Informado 14 dias no plano Business,0.5,Comercial
+CH-20261015-0117,2026-10-15,tecnico,alta,Too many connections no banco,Conexões vazadas no serviço de relatórios,Pool do PgBouncer ampliado e vazamento corrigido,5,Suporte Técnico
+CH-20261021-0126,2026-10-21,financeiro,alta,Cobrança em dobro de boleto,Retry do gateway após timeout,Estorno (ID RF-90177) e chave de idempotência ativada,4,Financeiro

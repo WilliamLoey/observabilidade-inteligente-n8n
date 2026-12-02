@@ -1,0 +1,311 @@
+{
+  "name": "05 - Métricas do Fluxo (indicadores)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Indicadores do fluxo\nLê a aba `Log_Execucoes` e calcula: taxa de sucesso, falhas, tempo médio/p95 de processamento, % de fallback da IA, % de respostas sem contexto na base, revisões humanas e distribuição por categoria.\n\nÉ chamado de três formas: (1) pelo servidor MCP como ferramenta `metricas_fluxo`, (2) todo dia às 8h para o relatório no Telegram, (3) pelo endpoint `/webhook/metricas` para dashboards.",
+        "height": 190,
+        "width": 700,
+        "color": 5
+      },
+      "id": "ac979337-aeda-4db5-8eca-ff2365077b47",
+      "name": "Nota 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "periodo_dias",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "1f61dbf0-85c1-4434-abd7-7bcabcfadc2f",
+      "name": "Chamado por outro workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "7c86324e-81ff-484c-af3f-f9825883a0d2",
+      "name": "Todo dia às 8h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "metricas",
+        "responseMode": "lastNode",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "253c68a8-8921-44fe-84bd-ad313e6ad432",
+      "name": "GET /webhook/metricas",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        560
+      ],
+      "webhookId": "f3b001ad-c4db-4ef4-be79-82fbb2a2d8ae"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "63e2717e-c101-4c1d-bd8d-bb70bd80e64a",
+              "name": "planilha_id",
+              "type": "string",
+              "value": "COLE_O_ID_DA_PLANILHA"
+            },
+            {
+              "id": "ba85ddb7-58be-4b8d-94d3-4746a71a1a4e",
+              "name": "chat_admin",
+              "type": "string",
+              "value": "COLE_O_CHAT_ID_DO_ADMIN"
+            },
+            {
+              "id": "a3cba466-4091-4861-a0ca-8ffd90dc9a56",
+              "name": "periodo_dias",
+              "type": "number",
+              "value": "={{ Number($json.periodo_dias || $json.query?.periodo_dias || 7) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a09648ac-f5b3-47f2-995e-a307f103487b",
+      "name": "Configuração",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        280,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.planilha_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Log_Execucoes"
+        },
+        "options": {}
+      },
+      "id": "a69c6852-3a7a-4dd6-9159-b86b63a0e720",
+      "name": "Ler Log de Execuções",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        540,
+        360
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calcula os indicadores do fluxo a partir da aba Log_Execucoes.\nconst periodoDias = Number($('Configuração').first().json.periodo_dias || 7);\nconst limite = Date.now() - periodoDias * 24 * 60 * 60 * 1000;\n\nconst linhas = $input.all()\n  .map(i => i.json)\n  .filter(l => l && l.data_hora)\n  .filter(l => { const t = new Date(l.data_hora).getTime(); return isNaN(t) ? true : t >= limite; });\n\nconst n = linhas.length;\nconst conta = (fn) => linhas.filter(fn).length;\nconst pct = (x) => n ? Math.round((x / n) * 1000) / 10 : 0;\nconst num = (v) => { const x = Number(v); return isNaN(x) ? null : x; };\n\nconst sucesso    = conta(l => ['sucesso','encaminhado','duplicado_ignorado','resposta_bot'].includes(String(l.resultado)));\nconst rejeitados = conta(l => String(l.resultado) === 'rejeitado');\nconst falhas     = conta(l => /falha|erro/i.test(String(l.resultado)) || String(l.persistencia) === 'falha');\nconst iaFallback = conta(l => String(l.ia_status) === 'falha');\nconst semContexto= conta(l => String(l.sem_contexto) === 'true' || l.sem_contexto === true);\nconst revisao    = conta(l => String(l.resultado) === 'aguardando_revisao' || String(l.ia_status) === 'falha');\nconst aprovados  = conta(l => String(l.decisao_humana) === 'aprovado');\nconst rejeitHum  = conta(l => String(l.decisao_humana) === 'rejeitado');\n\nconst duracoes = linhas.map(l => num(l.duracao_ms)).filter(v => v !== null).sort((a,b)=>a-b);\nconst media = duracoes.length ? Math.round(duracoes.reduce((a,b)=>a+b,0)/duracoes.length) : null;\nconst p95   = duracoes.length ? duracoes[Math.min(duracoes.length-1, Math.floor(duracoes.length*0.95))] : null;\n\nconst porCategoria = {};\nfor (const l of linhas) { const c = l.categoria || 'sem_categoria'; porCategoria[c] = (porCategoria[c]||0)+1; }\nconst porPrioridade = {};\nfor (const l of linhas) { const p = l.prioridade || '-'; porPrioridade[p] = (porPrioridade[p]||0)+1; }\n\nconst docs = linhas.map(l => num(l.docs_recuperados)).filter(v => v !== null);\nconst mediaDocs = docs.length ? Math.round(docs.reduce((a,b)=>a+b,0)/docs.length*10)/10 : null;\n\nconst indicadores = {\n  periodo_dias: periodoDias,\n  gerado_em: new Date().toISOString(),\n  total_execucoes: n,\n  execucoes_sucesso: sucesso,\n  taxa_sucesso_pct: pct(sucesso),\n  rejeitados_validacao: rejeitados,\n  falhas: falhas,\n  taxa_falha_pct: pct(falhas),\n  ia_fallback: iaFallback,\n  taxa_ia_fallback_pct: pct(iaFallback),\n  sem_contexto_na_base: semContexto,\n  taxa_sem_contexto_pct: pct(semContexto),\n  revisao_humana: revisao,\n  taxa_revisao_humana_pct: pct(revisao),\n  aprovacoes_humanas: aprovados,\n  rejeicoes_humanas: rejeitHum,\n  duracao_media_ms: media,\n  duracao_p95_ms: p95,\n  media_docs_recuperados: mediaDocs,\n  por_categoria: porCategoria,\n  por_prioridade: porPrioridade,\n};\n\nconst fmt = (v, suf='') => (v === null || v === undefined) ? 'n/d' : `${v}${suf}`;\nindicadores.relatorio_texto =\n`<b>📊 Indicadores do fluxo – últimos ${periodoDias} dias</b>\nExecuções: <b>${n}</b> | Sucesso: <b>${fmt(indicadores.taxa_sucesso_pct,'%')}</b> | Falhas: ${falhas}\nTempo médio: ${fmt(media,' ms')} | p95: ${fmt(p95,' ms')}\nFallback da IA: ${fmt(indicadores.taxa_ia_fallback_pct,'%')} | Sem contexto na base: ${fmt(indicadores.taxa_sem_contexto_pct,'%')}\nRevisão humana: ${fmt(indicadores.taxa_revisao_humana_pct,'%')} (aprovados ${aprovados}, rejeitados ${rejeitHum})\nPor categoria: ${Object.entries(porCategoria).map(([k,v])=>`${k} ${v}`).join(', ') || '-'}`;\n\nreturn [{ json: indicadores }];\n"
+      },
+      "id": "c4596a6c-decc-46e5-a8bd-66d7149ea5ce",
+      "name": "Calcular Indicadores",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "186e9eec-7d36-49fd-8565-e68b2a2de0a3",
+              "leftValue": "={{ $('Todo dia às 8h').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "40a8f8eb-0c8f-4ed6-9a08-d62f5667d9b1",
+      "name": "Veio do agendamento?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1060,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Configuração').item.json.chat_admin }}",
+        "text": "={{ $json.relatorio_texto }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "d54201ed-ca6d-465b-a7bd-ccfe711d98d0",
+      "name": "Relatório Diário no Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        260
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "3bf4fee2-c7fe-4740-8f39-6646effa075b",
+      "name": "Devolver Indicadores",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "Chamado por outro workflow": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Todo dia às 8h": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /webhook/metricas": {
+      "main": [
+        [
+          {
+            "node": "Configuração",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuração": {
+      "main": [
+        [
+          {
+            "node": "Ler Log de Execuções",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler Log de Execuções": {
+      "main": [
+        [
+          {
+            "node": "Calcular Indicadores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calcular Indicadores": {
+      "main": [
+        [
+          {
+            "node": "Veio do agendamento?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veio do agendamento?": {
+      "main": [
+        [
+          {
+            "node": "Relatório Diário no Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Devolver Indicadores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

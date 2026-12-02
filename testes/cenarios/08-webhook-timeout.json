@@ -1,0 +1,7 @@
+{
+  "canal": "email",
+  "nome": "Roberto Nunes",
+  "email": "roberto@distribuidora-exemplo.com.br",
+  "cep": "80010-000",
+  "mensagem": "Os pedidos pararam de chegar no nosso ERP. O webhook está devolvendo 504 desde ontem à noite e já temos 300 pedidos represados."
+}
