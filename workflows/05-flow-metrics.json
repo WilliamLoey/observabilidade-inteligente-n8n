@@ -1,0 +1,311 @@
+{
+  "name": "05 - Flow Metrics (indicators)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Flow indicators\nReads the `Execution_Log` sheet and computes: success rate, failures, average/p95 processing time, AI fallback %, % of answers with no context in the knowledge base, human reviews and breakdown by category.\n\nCalled three ways: (1) by the MCP server as the `flow_metrics` tool, (2) every day at 8 AM for the Telegram report, (3) by the `/webhook/metrics` endpoint for dashboards.",
+        "height": 190,
+        "width": 700,
+        "color": 5
+      },
+      "id": "ee631023-b4dd-41a7-9e65-371f7e96755a",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "period_days",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "b0f7c819-3f9d-478f-8bd3-7a27ff58e833",
+      "name": "Called by another workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "81fea658-062f-44df-bd30-433d2acb0e41",
+      "name": "Every day at 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "metrics",
+        "responseMode": "lastNode",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "f496d68a-6a3c-482c-9bc5-50de3b8d0acc",
+      "name": "GET /webhook/metrics",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        560
+      ],
+      "webhookId": "7d45a0ee-5c3a-4c0f-866c-ea3f332cae3b"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3c38e141-f2b0-4ed4-aee5-7e1b5e161f00",
+              "name": "spreadsheet_id",
+              "type": "string",
+              "value": "PASTE_SPREADSHEET_ID"
+            },
+            {
+              "id": "d736754d-86df-478e-b873-e0a01928b607",
+              "name": "chat_admin",
+              "type": "string",
+              "value": "PASTE_ADMIN_CHAT_ID"
+            },
+            {
+              "id": "d54a0a79-dd13-42f3-87d0-0739bb6d740d",
+              "name": "period_days",
+              "type": "number",
+              "value": "={{ Number($json.period_days || $json.query?.period_days || 7) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f9a5cf36-0f07-42a9-80a0-24fcec02df6d",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        280,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Execution_Log"
+        },
+        "options": {}
+      },
+      "id": "d78e6cee-d69e-47c9-9247-6027125dae45",
+      "name": "Read Execution Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        540,
+        360
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "jsCode": "// Computes the flow indicators from the Execution_Log sheet.\nconst periodDays = Number($('Config').first().json.period_days || 7);\nconst cutoff = Date.now() - periodDays * 24 * 60 * 60 * 1000;\n\nconst rows = $input.all()\n  .map(i => i.json)\n  .filter(r => r && r.timestamp)\n  .filter(r => { const t = new Date(r.timestamp).getTime(); return isNaN(t) ? true : t >= cutoff; });\n\nconst n = rows.length;\nconst count = (fn) => rows.filter(fn).length;\nconst pct = (x) => n ? Math.round((x / n) * 1000) / 10 : 0;\nconst num = (v) => { const x = Number(v); return isNaN(x) ? null : x; };\n\nconst succeeded   = count(r => ['success','routed','duplicate_ignored','bot_reply'].includes(String(r.result)));\nconst rejected    = count(r => String(r.result) === 'rejected');\nconst failures    = count(r => /fail|error/i.test(String(r.result)) || String(r.persistence) === 'failed');\nconst aiFallback  = count(r => String(r.ai_status) === 'failed');\nconst noContext   = count(r => String(r.no_context) === 'true' || r.no_context === true);\nconst review      = count(r => String(r.result) === 'pending_review' || String(r.ai_status) === 'failed');\nconst approved    = count(r => String(r.human_decision) === 'approved');\nconst humanReject = count(r => String(r.human_decision) === 'rejected');\n\nconst durations = rows.map(r => num(r.duration_ms)).filter(v => v !== null).sort((a,b)=>a-b);\nconst avg = durations.length ? Math.round(durations.reduce((a,b)=>a+b,0)/durations.length) : null;\nconst p95 = durations.length ? durations[Math.min(durations.length-1, Math.floor(durations.length*0.95))] : null;\n\nconst byCategory = {};\nfor (const r of rows) { const c = r.category || 'uncategorized'; byCategory[c] = (byCategory[c]||0)+1; }\nconst byPriority = {};\nfor (const r of rows) { const p = r.priority || '-'; byPriority[p] = (byPriority[p]||0)+1; }\n\nconst docs = rows.map(r => num(r.docs_retrieved)).filter(v => v !== null);\nconst avgDocs = docs.length ? Math.round(docs.reduce((a,b)=>a+b,0)/docs.length*10)/10 : null;\n\nconst indicators = {\n  period_days: periodDays,\n  generated_at: new Date().toISOString(),\n  total_executions: n,\n  successful_executions: succeeded,\n  success_rate_pct: pct(succeeded),\n  validation_rejections: rejected,\n  failures: failures,\n  failure_rate_pct: pct(failures),\n  ai_fallback: aiFallback,\n  ai_fallback_rate_pct: pct(aiFallback),\n  no_context_in_base: noContext,\n  no_context_rate_pct: pct(noContext),\n  human_review: review,\n  human_review_rate_pct: pct(review),\n  human_approvals: approved,\n  human_rejections: humanReject,\n  avg_duration_ms: avg,\n  p95_duration_ms: p95,\n  avg_docs_retrieved: avgDocs,\n  by_category: byCategory,\n  by_priority: byPriority,\n};\n\nconst fmt = (v, suf='') => (v === null || v === undefined) ? 'n/a' : `${v}${suf}`;\nindicators.report_text =\n`<b>📊 Flow indicators – last ${periodDays} days</b>\nExecutions: <b>${n}</b> | Success: <b>${fmt(indicators.success_rate_pct,'%')}</b> | Failures: ${failures}\nAverage time: ${fmt(avg,' ms')} | p95: ${fmt(p95,' ms')}\nAI fallback: ${fmt(indicators.ai_fallback_rate_pct,'%')} | No context in base: ${fmt(indicators.no_context_rate_pct,'%')}\nHuman review: ${fmt(indicators.human_review_rate_pct,'%')} (approved ${approved}, rejected ${humanReject})\nBy category: ${Object.entries(byCategory).map(([k,v])=>`${k} ${v}`).join(', ') || '-'}`;\n\nreturn [{ json: indicators }];\n"
+      },
+      "id": "1b578abc-6313-42e1-ab4f-ffb596a3ce98",
+      "name": "Compute Indicators",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b49569b8-fcc7-4672-aab6-2147fd45ad0c",
+              "leftValue": "={{ $('Every day at 8 AM').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "76bd01d2-fdb0-4098-9e12-9bd991012d45",
+      "name": "From the schedule?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1060,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').item.json.chat_admin }}",
+        "text": "={{ $json.report_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "3534ab1a-f246-486f-ad74-e3a481f99b0e",
+      "name": "Daily Report on Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        260
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "fce63a29-c8bb-471f-9d2d-0a359064537b",
+      "name": "Return Indicators",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "Called by another workflow": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every day at 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /webhook/metrics": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read Execution Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Execution Log": {
+      "main": [
+        [
+          {
+            "node": "Compute Indicators",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Indicators": {
+      "main": [
+        [
+          {
+            "node": "From the schedule?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From the schedule?": {
+      "main": [
+        [
+          {
+            "node": "Daily Report on Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Indicators",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

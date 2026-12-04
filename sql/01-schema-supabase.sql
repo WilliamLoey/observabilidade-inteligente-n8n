@@ -1,35 +1,35 @@
 -- =====================================================================
---  Observabilidade Inteligente – esquema do Supabase (PostgreSQL + pgvector)
---  Execute no SQL Editor do Supabase (Database → SQL Editor → New query).
+--  Smart Observability – Supabase schema (PostgreSQL + pgvector)
+--  Run it in the Supabase SQL Editor (Database → SQL Editor → New query).
 --
---  Modelo de embedding: Google  models/gemini-embedding-001  (3072 dimensões)
---  Obs.: o nó "Embeddings Google Gemini" do n8n usa esse modelo por padrão.
---  Se você trocar o modelo de embedding, ajuste o tamanho do vector() aqui.
+--  Embedding model: Google  models/gemini-embedding-001  (3072 dimensions)
+--  Note: n8n's "Embeddings Google Gemini" node uses this model by default.
+--  If you change the embedding model, adjust the vector() size here.
 -- =====================================================================
 
--- 1) Extensão de vetores
+-- 1) Vector extension
 create extension if not exists vector with schema extensions;
 
--- 2) Tabela da base de conhecimento (formato esperado pelo nó Supabase Vector Store)
-create table if not exists public.documentos (
+-- 2) Knowledge base table (format expected by the Supabase Vector Store node)
+create table if not exists public.documents (
   id         bigserial primary key,
-  content    text,                 -- trecho do documento (chunk)
-  metadata   jsonb,                -- origem, tipo, equipe, versão...
+  content    text,                 -- document chunk
+  metadata   jsonb,                -- source, type, team, version...
   embedding  extensions.vector(3072),
-  criado_em  timestamptz default now()
+  created_at timestamptz default now()
 );
 
--- Índice por metadados (filtros como {"tipo":"runbook"})
-create index if not exists documentos_metadata_idx
-  on public.documentos using gin (metadata);
+-- Metadata index (filters such as {"type":"runbook"})
+create index if not exists documents_metadata_idx
+  on public.documents using gin (metadata);
 
--- Obs.: índices HNSW/IVFFlat do pgvector aceitam no máximo 2000 dimensões.
--- Para o protótipo (centenas de trechos) a busca exata é rápida o suficiente.
--- Em produção, use um modelo de 768/1536 dimensões ou o tipo halfvec e crie:
---   create index on public.documentos using hnsw ((embedding::halfvec(3072)) halfvec_cosine_ops);
+-- Note: pgvector HNSW/IVFFlat indexes accept at most 2000 dimensions.
+-- For the prototype (hundreds of chunks) exact search is fast enough.
+-- In production, use a 768/1536-dimension model or the halfvec type and create:
+--   create index on public.documents using hnsw ((embedding::halfvec(3072)) halfvec_cosine_ops);
 
--- 3) Função de busca por similaridade (chamada pelo n8n: "Query Name" = match_documentos)
-create or replace function public.match_documentos (
+-- 3) Similarity search function (called by n8n: "Query Name" = match_documents)
+create or replace function public.match_documents (
   query_embedding extensions.vector(3072),
   match_count     int   default 5,
   filter          jsonb default '{}'
@@ -48,50 +48,50 @@ begin
     d.id,
     d.content,
     d.metadata,
-    1 - (d.embedding <=> query_embedding) as similarity   -- similaridade de cosseno
-  from public.documentos d
+    1 - (d.embedding <=> query_embedding) as similarity   -- cosine similarity
+  from public.documents d
   where d.metadata @> filter
   order by d.embedding <=> query_embedding
   limit match_count;
 end;
 $$;
 
--- 4) Histórico de ingestões (rastreabilidade do que entrou na base)
-create table if not exists public.ingestoes (
-  id          bigserial primary key,
-  fonte       text,          -- nome do arquivo ou "chamados_resolvidos"
-  tipo        text,          -- runbook | faq | politica | chamado_resolvido
-  trechos     int,
-  executado_por text,
-  execucao_id text,
-  criado_em   timestamptz default now()
+-- 4) Ingestion history (traceability of what went into the knowledge base)
+create table if not exists public.ingestions (
+  id           bigserial primary key,
+  source       text,          -- file name or "resolved_tickets"
+  type         text,          -- runbook | faq | policy | procedure | history | resolved_ticket
+  chunks       int,
+  executed_by  text,
+  execution_id text,
+  created_at   timestamptz default now()
 );
 
--- 5) Feedback sobre as respostas do bot (qualidade das respostas)
-create table if not exists public.feedback_respostas (
+-- 5) Feedback on the bot's answers (answer quality)
+create table if not exists public.answer_feedback (
   id          bigserial primary key,
   chat_id     text,
-  pergunta    text,
-  resposta    text,
-  util        boolean,       -- true = 👍, false = 👎
-  comentario  text,
-  criado_em   timestamptz default now()
+  question    text,
+  answer      text,
+  helpful     boolean,       -- true = 👍, false = 👎
+  comment     text,
+  created_at  timestamptz default now()
 );
 
--- 6) Visão com os indicadores da base (consultada pelo MCP / dashboard)
-create or replace view public.v_indicadores_base as
+-- 6) View with knowledge base indicators (queried by MCP / dashboard)
+create or replace view public.v_knowledge_base_stats as
 select
-  (select count(*) from public.documentos)                          as total_trechos,
-  (select count(distinct metadata->>'fonte') from public.documentos) as total_fontes,
-  (select count(*) from public.documentos where metadata->>'tipo' = 'chamado_resolvido') as trechos_historico,
-  (select max(criado_em) from public.documentos)                    as ultima_ingestao,
-  (select count(*) filter (where util) from public.feedback_respostas)       as feedback_positivo,
-  (select count(*) filter (where not util) from public.feedback_respostas)   as feedback_negativo;
+  (select count(*) from public.documents)                           as total_chunks,
+  (select count(distinct metadata->>'source') from public.documents) as total_sources,
+  (select count(*) from public.documents where metadata->>'type' = 'resolved_ticket') as history_chunks,
+  (select max(created_at) from public.documents)                    as last_ingestion,
+  (select count(*) filter (where helpful) from public.answer_feedback)     as positive_feedback,
+  (select count(*) filter (where not helpful) from public.answer_feedback) as negative_feedback;
 
--- 7) Segurança: RLS ligado; o n8n acessa com a service_role key (bypassa RLS).
-alter table public.documentos          enable row level security;
-alter table public.ingestoes           enable row level security;
-alter table public.feedback_respostas  enable row level security;
+-- 7) Security: RLS on; n8n connects with the service_role key (bypasses RLS).
+alter table public.documents        enable row level security;
+alter table public.ingestions       enable row level security;
+alter table public.answer_feedback  enable row level security;
 
--- Leitura pública NÃO é liberada (nenhuma policy para anon).
--- Se precisar de leitura via anon key, crie uma policy explícita de SELECT.
+-- Public read access is NOT granted (no policy for anon).
+-- If you need reads through the anon key, create an explicit SELECT policy.

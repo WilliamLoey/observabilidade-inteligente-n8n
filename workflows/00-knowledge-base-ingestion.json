@@ -1,0 +1,717 @@
+{
+  "name": "00 - Knowledge Base Ingestion (RAG)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. Document upload\nForm to upload runbooks, FAQ, policies and the history CSV. The file is split into chunks, turned into embeddings (Gemini) and stored in the Supabase `documents` table (pgvector).",
+        "height": 150,
+        "width": 640,
+        "color": 4
+      },
+      "id": "86519e07-efa1-47ff-b55c-9e0498aed3d9",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Resolved tickets → knowledge base\nManual (or scheduled) run that reads the `Tickets` sheet where `status = resolved`, builds one text per ticket (summary + root cause + solution) and stores it in the same base. Operational history becomes searchable knowledge.",
+        "height": 150,
+        "width": 640,
+        "color": 6
+      },
+      "id": "505667b9-b92f-469e-b314-d3791c478640",
+      "name": "Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Knowledge base – new document",
+        "formDescription": "Upload a runbook, FAQ, policy or history CSV to the vector store.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Document",
+              "fieldType": "file",
+              "acceptFileTypes": ".md,.txt,.pdf,.csv",
+              "requiredField": true,
+              "multipleFiles": false
+            },
+            {
+              "fieldLabel": "Type",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "runbook"
+                  },
+                  {
+                    "option": "faq"
+                  },
+                  {
+                    "option": "policy"
+                  },
+                  {
+                    "option": "procedure"
+                  },
+                  {
+                    "option": "history"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Team",
+              "fieldType": "text",
+              "placeholder": "Technical Support"
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f9c5127c-c78c-4775-bbf4-e7961ec73fbe",
+      "name": "Document Upload",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        160
+      ],
+      "webhookId": "a9ce828b-f567-480d-98e6-b1f83347b071"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7f35eead-757c-4603-9b73-ebe343ecf257",
+              "name": "source",
+              "type": "string",
+              "value": "={{ $binary.Document.fileName }}"
+            },
+            {
+              "id": "2b435906-f9b5-4d27-8a8d-98b0cc964063",
+              "name": "type",
+              "type": "string",
+              "value": "={{ $json.Type }}"
+            },
+            {
+              "id": "8dcaf8bb-60b5-45e0-a533-8185b1e02938",
+              "name": "team",
+              "type": "string",
+              "value": "={{ $json.Team || 'All' }}"
+            },
+            {
+              "id": "81a4a896-dfe8-4448-9a6c-cca4e3f07ac2",
+              "name": "ingested_at",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            },
+            {
+              "id": "04ea062c-7bec-49fc-a9dc-333b4d4aba4e",
+              "name": "execution_id",
+              "type": "string",
+              "value": "={{ $execution.id }}"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "83967e37-79a6-4c1c-96d0-81dc5820e9a7",
+      "name": "Prepare Metadata",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "documents",
+          "cachedResultName": "documents"
+        },
+        "embeddingBatchSize": 50,
+        "options": {
+          "queryName": "match_documents"
+        }
+      },
+      "id": "1f7e1456-63de-48fe-a987-80c13fbbedf8",
+      "name": "Store in Vector Base",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        520,
+        160
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-001"
+      },
+      "id": "316a7cff-b3f7-491b-a5b9-3df5ad1e8a6a",
+      "name": "Gemini Embeddings",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        480,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "binaryMode": "specificField",
+        "binaryDataKey": "Document",
+        "loader": "auto",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "={{ $json.source }}"
+              },
+              {
+                "name": "type",
+                "value": "={{ $json.type }}"
+              },
+              {
+                "name": "team",
+                "value": "={{ $json.team }}"
+              },
+              {
+                "name": "ingested_at",
+                "value": "={{ $json.ingested_at }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "df27ec73-ccac-420f-88a9-c7ec8d2a5407",
+      "name": "Load File",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "chunkSize": 1200,
+        "chunkOverlap": 150,
+        "options": {}
+      },
+      "id": "c3dbf874-f6e9-4e58-b2d8-07e693a89ae1",
+      "name": "Split into Chunks",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        700,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "tableId": "ingestions",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "source",
+              "fieldValue": "={{ $('Prepare Metadata').item.json.source }}"
+            },
+            {
+              "fieldId": "type",
+              "fieldValue": "={{ $('Prepare Metadata').item.json.type }}"
+            },
+            {
+              "fieldId": "chunks",
+              "fieldValue": "={{ $input.all().length }}"
+            },
+            {
+              "fieldId": "executed_by",
+              "fieldValue": "form"
+            },
+            {
+              "fieldId": "execution_id",
+              "fieldValue": "={{ $execution.id }}"
+            }
+          ]
+        }
+      },
+      "id": "464bace5-54c8-498c-9d8c-8e0ec51b5edf",
+      "name": "Record Ingestion",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        820,
+        160
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Document added to the knowledge base",
+        "completionMessage": "={{ $('Prepare Metadata').item.json.source }} was split into chunks and indexed. The agent can now search it."
+      },
+      "id": "3ba1b4b4-c3ee-48df-9c9d-e6088616e6c7",
+      "name": "Confirm on Form",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        160
+      ],
+      "webhookId": "f272e51d-7379-4aab-ac91-596e21d593e2"
+    },
+    {
+      "parameters": {},
+      "id": "31f946e7-abc1-4fe1-8665-b45bb6983186",
+      "name": "Ingest Resolved Tickets",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bb979e09-8c66-44f1-a47a-64ef7b333334",
+              "name": "spreadsheet_id",
+              "type": "string",
+              "value": "PASTE_SPREADSHEET_ID"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "97d128ac-fcf8-4522-b60e-f5b4745407a2",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Tickets"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "status",
+              "lookupValue": "resolved"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e80c58f0-9117-43c8-875e-d9df60bfed1f",
+      "name": "Fetch Resolved Tickets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        520,
+        720
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns each resolved ticket into a text document for the vector store.\n// Input: rows from the Tickets sheet where status = resolved.\nconst output = [];\nfor (const item of $input.all()) {\n  const t = item.json || {};\n  if (!t.ticket_id) continue;               // empty row (alwaysOutputData)\n  const parts = [\n    `Ticket ${t.ticket_id} (${t.category || 'uncategorized'}, priority ${t.priority || '-'})`,\n    `Date: ${t.received_at || '-'} | Team: ${t.team || '-'} | Channel: ${t.channel || '-'}`,\n    `Summary: ${t.summary || t.message || '-'}`,\n    `Root cause: ${t.root_cause || 'not recorded'}`,\n    `Applied solution: ${t.applied_solution || 'not recorded'}`,\n    t.recommended_action ? `AI recommended action: ${t.recommended_action}` : null,\n  ].filter(Boolean);\n  output.push({ json: {\n    ticket_id: t.ticket_id,\n    category: t.category || '',\n    team: t.team || '',\n    text: parts.join('\\n'),\n  }});\n}\nreturn output.length ? output : [{ json: { text: '' } }];\n"
+      },
+      "id": "2062f0fa-e2fb-44de-b705-13daf3e22aad",
+      "name": "Build Ticket Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a6d40d6a-45d0-49f1-b5b2-e6b6dc80dbe9",
+              "leftValue": "={{ $json.text }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "51b88615-3b2b-46db-a865-e18e5e867683",
+      "name": "Any tickets?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "documents",
+          "cachedResultName": "documents"
+        },
+        "embeddingBatchSize": 50,
+        "options": {
+          "queryName": "match_documents"
+        }
+      },
+      "id": "650b3128-fd54-49f5-94cd-4bd4ea2e6091",
+      "name": "Store History in Base",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        1300,
+        700
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-001"
+      },
+      "id": "f9957cd2-f0e1-4460-a319-237cc3f055af",
+      "name": "Gemini Embeddings (history)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1260,
+        940
+      ]
+    },
+    {
+      "parameters": {
+        "dataType": "json",
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.text }}",
+        "textSplittingMode": "simple",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "={{ $json.ticket_id }}"
+              },
+              {
+                "name": "type",
+                "value": "resolved_ticket"
+              },
+              {
+                "name": "category",
+                "value": "={{ $json.category }}"
+              },
+              {
+                "name": "team",
+                "value": "={{ $json.team }}"
+              },
+              {
+                "name": "ingested_at",
+                "value": "={{ $now.toISO() }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "0c6822c7-27fb-4026-bf77-08eaf2c47559",
+      "name": "Load Text",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        940
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "tableId": "ingestions",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "source",
+              "fieldValue": "resolved_tickets"
+            },
+            {
+              "fieldId": "type",
+              "fieldValue": "resolved_ticket"
+            },
+            {
+              "fieldId": "chunks",
+              "fieldValue": "={{ $input.all().length }}"
+            },
+            {
+              "fieldId": "executed_by",
+              "fieldValue": "manual"
+            },
+            {
+              "fieldId": "execution_id",
+              "fieldValue": "={{ $execution.id }}"
+            }
+          ]
+        }
+      },
+      "id": "a8d55852-d677-4b6a-aa4a-44ca3a2dd491",
+      "name": "Record Ingestion (history)",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        700
+      ],
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "parameters": {},
+      "id": "a31d9358-28db-4016-a03a-d441d9998a52",
+      "name": "Nothing to ingest",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        900
+      ]
+    }
+  ],
+  "connections": {
+    "Document Upload": {
+      "main": [
+        [
+          {
+            "node": "Prepare Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Metadata": {
+      "main": [
+        [
+          {
+            "node": "Store in Vector Base",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store in Vector Base": {
+      "main": [
+        [
+          {
+            "node": "Record Ingestion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Ingestion": {
+      "main": [
+        [
+          {
+            "node": "Confirm on Form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Embeddings": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Store in Vector Base",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load File": {
+      "ai_document": [
+        [
+          {
+            "node": "Store in Vector Base",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split into Chunks": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Load File",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ingest Resolved Tickets": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Fetch Resolved Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Resolved Tickets": {
+      "main": [
+        [
+          {
+            "node": "Build Ticket Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Ticket Text": {
+      "main": [
+        [
+          {
+            "node": "Any tickets?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any tickets?": {
+      "main": [
+        [
+          {
+            "node": "Store History in Base",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nothing to ingest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store History in Base": {
+      "main": [
+        [
+          {
+            "node": "Record Ingestion (history)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Embeddings (history)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Store History in Base",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Text": {
+      "ai_document": [
+        [
+          {
+            "node": "Store History in Base",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

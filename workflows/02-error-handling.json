@@ -1,0 +1,223 @@
+{
+  "name": "02 - Error Handling (Error Trigger)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Error workflow\nSelected in *Settings → Error Workflow* of workflows 00, 01, 04 and 05. Writes the failure to `Error_Log` and alerts the administrator on Telegram. **Must be published.**",
+        "height": 110,
+        "width": 700,
+        "color": 3
+      },
+      "id": "805ea031-d3c9-4d30-a27f-abaab41aea38",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "c509e6e0-4b69-43eb-8a28-a1cc029ccc8d",
+      "name": "When a Workflow Fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cbe5fca5-b5f5-4a8c-a466-729b8acbdbf8",
+              "name": "spreadsheet_id",
+              "type": "string",
+              "value": "PASTE_SPREADSHEET_ID"
+            },
+            {
+              "id": "80e3e1e2-ee20-446c-84bc-7681f96dcdfa",
+              "name": "chat_admin",
+              "type": "string",
+              "value": "PASTE_ADMIN_CHAT_ID"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "5bba7b9f-f25f-470d-9631-8ad2a049abee",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.spreadsheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Error_Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "workflow": "={{ $json.workflow.name }}",
+            "execution_id": "={{ $json.execution.id }}",
+            "failed_node": "={{ $json.execution.lastNodeExecuted || $json.trigger?.error?.node?.name || '' }}",
+            "error_message": "={{ String($json.execution.error?.message || $json.trigger?.error?.message || '').slice(0, 500) }}",
+            "execution_url": "={{ $json.execution.url || '' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "failed_node",
+              "displayName": "failed_node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "47070b97-c9d1-4ae8-9c9d-a45d36793a9e",
+      "name": "Write to Error_Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').item.json.chat_admin }}",
+        "text": "={{ '🚨 Workflow failed: ' + $('Config').item.json.workflow.name + '\\nNode: ' + ($('Config').item.json.execution.lastNodeExecuted || '-') + '\\nError: ' + String($('Config').item.json.execution.error?.message || '').slice(0, 300) + '\\n' + ($('Config').item.json.execution.url || '') }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "965f6cac-ca18-4c3e-ac76-96aeb091bb47",
+      "name": "Alert Administrator",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "When a Workflow Fails": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Write to Error_Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write to Error_Log": {
+      "main": [
+        [
+          {
+            "node": "Alert Administrator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

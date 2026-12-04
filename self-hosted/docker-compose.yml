@@ -1,9 +1,9 @@
-# n8n self-hosted + túnel público gratuito (Cloudflare Quick Tunnel)
-# Uso: ./iniciar.sh   (não use "docker compose up" direto: o script descobre a URL do túnel)
+# Self-hosted n8n + free public tunnel (Cloudflare Quick Tunnel)
+# Usage: ./start.sh   (do not run "docker compose up" directly: the script discovers the tunnel URL)
 services:
   n8n:
     image: docker.n8n.io/n8nio/n8n:latest
-    container_name: n8n-observabilidade
+    container_name: n8n-observability
     restart: unless-stopped
     ports:
       - "5678:5678"
@@ -16,15 +16,15 @@ services:
       - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
       - N8N_SECURE_COOKIE=false
       - N8N_RUNNERS_ENABLED=true
-      - GENERIC_TIMEZONE=${FUSO_HORARIO:-America/Sao_Paulo}
-      - TZ=${FUSO_HORARIO:-America/Sao_Paulo}
+      - GENERIC_TIMEZONE=${TIMEZONE:-America/Sao_Paulo}
+      - TZ=${TIMEZONE:-America/Sao_Paulo}
       - N8N_DIAGNOSTICS_ENABLED=false
     volumes:
       - n8n_data:/home/node/.n8n
 
-  tunel:
+  tunnel:
     image: cloudflare/cloudflared:latest
-    container_name: n8n-tunel
+    container_name: n8n-tunnel
     restart: unless-stopped
     command: tunnel --no-autoupdate --url http://n8n:5678
     depends_on:
