@@ -334,17 +334,89 @@ para uma aba inexistente.
 
 ## 8. Evidências de funcionamento
 
-> Substitua pelos prints da sua execução (nomes sugeridos em `docs/prints/LEIA-ME.md`).
+> Prints da execução real no n8n self-hosted (Docker) em 03/12/2026, com os 10 cenários de `testes/cenarios/`.
 
-| Evidência                                                                                                         | Arquivo                                 |
-| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| Workflow 01 no canvas (5 blocos)                                                                                  | `docs/prints/01-workflow.png`           |
-| Execução do cenário 02 passando pelo agente, com as chamadas a `buscar_base_conhecimento` e `consultar_historico` | `docs/prints/02-execucao-agente.png`    |
-| Saída do nó _Interpretar Resposta da IA_ (categoria, prioridade, causa provável, fontes, `docs_recuperados`)      | `docs/prints/03-interpretar.png`        |
-| Tabela `documentos` no Supabase após a ingestão                                                                   | `docs/prints/04-supabase.png`           |
-| Servidor MCP e ferramentas listadas em um cliente (n8n ou Claude Desktop)                                         | `docs/prints/05-mcp.png`                |
-| Notificação da equipe e pedido de aprovação com botões no Telegram                                                | `docs/prints/06-telegram-aprovacao.png` |
-| Bot de consulta respondendo com "Fontes: ..." e um caso "sem base suficiente"                                     | `docs/prints/07-bot.png`                |
-| Abas `Chamados`, `Log_Execucoes` e `Metricas`                                                                     | `docs/prints/08-planilha.png`           |
-| Relatório diário de indicadores no Telegram                                                                       | `docs/prints/09-indicadores.png`        |
-| Execução do workflow de erros (Log_Erros + alerta)                                                                | `docs/prints/10-erros.png`              |
+**Workflow 01 (triagem e investigação):** visão geral com os 5 blocos e, em detalhe, o agente com o modelo Gemini, a ferramenta RAG (`buscar_base_conhecimento` + embeddings), o cliente MCP e o parser de saída estruturada.
+
+![Workflow 01](docs/prints/01-workflow.jpg)
+![Agente com RAG e MCP](docs/prints/01b-workflow-agente.jpg)
+
+**Execução #136 (cenário 02, sistema fora do ar) concluída com sucesso**, caminho verde do webhook até a notificação.
+
+![Execução](docs/prints/02-execucao.jpg)
+
+**Nó do agente na mesma execução:** entrada (chamado normalizado) e saída estruturada (técnico · crítica · causa provável · ação citando o RB-001), com a chamada à ferramenta `buscar_base_conhecimento` em `intermediateSteps`.
+
+![Agente](docs/prints/03-agente-rag.jpg)
+
+**"A IA sugere, o código decide":** saída do nó _Interpretar Resposta da IA_ com `fontes: RB-001, POL-001`, `docs_recuperados: 2`, `ferramentas_usadas: buscar_base_conhecimento, Ferramentas_MCP_consultar_historico` (RAG + MCP no mesmo chamado), `requer_aprovacao: true`, `sla_horas: 2` e e-mail mascarado.
+
+![Interpretar](docs/prints/04-interpretar-ia.jpg)
+
+**Servidor MCP (workflow 03):** quatro ferramentas publicadas e a URL de produção protegida por Header Auth.
+
+![MCP](docs/prints/05-mcp-servidor.jpg)
+![MCP URL e autenticação](docs/prints/05b-mcp-url-auth.jpg)
+
+**Base vetorial no Supabase (pgvector):** 26 trechos de runbooks, FAQ, política, procedimento e histórico, com metadados e embeddings de 3072 dimensões.
+
+![Supabase](docs/prints/06-supabase-pgvector.jpg)
+
+**Aba `Chamados`:** classificação, fontes, `sem_contexto`, status e **decisão humana** (cenário 02 `aprovado`; cenários 01 e 09 `sem_resposta` → `aprovacao_expirada`; cenário 10 `sem_contexto = TRUE` → `aguardando_revisao`; cenário 07, tentativa de manipulação, classificado pelo conteúdo real como `outros/baixa`).
+
+![Chamados](docs/prints/07-planilha-chamados.jpg)
+![Decisão humana](docs/prints/07b-planilha-decisao-humana.jpg)
+
+**Aba `Log_Execucoes`:** uma linha por execução com resultado, `ia_status`, documentos recuperados, `sem_contexto`, decisão humana, notificação, persistência e `duracao_ms`.
+
+![Log](docs/prints/08-log-execucoes.jpg)
+
+**Indicadores (aba `Metricas`):** 107 execuções, taxa de sucesso de 81,3% (as demais são rejeições de validação esperadas), 0% de fallback da IA, 3 casos sem contexto, aprovações humanas, confiança média de 0,98 e tempo médio do bot de ~6 s. O tempo médio de processamento inclui as linhas de decisão humana, que medem a espera pela aprovação.
+
+![Métricas](docs/prints/09-metricas.jpg)
+
+**Supervisão humana no Telegram:** pedido de aprovação com ação recomendada, fontes e botões _Aprovar / Rejeitar_.
+
+![Aprovação](docs/prints/10-telegram-aprovacao.png)
+
+**Bot de consulta:** "já tivemos falha de login este mês?" → resposta com os protocolos do histórico e a linha "Fontes".
+
+![Bot](docs/prints/11-telegram-bot-fontes.png)
+
+**Sem base suficiente:** no cenário 10 (app Android), a notificação avisa que não há base de conhecimento para o caso e o chamado vai para revisão humana.
+
+![Sem contexto](docs/prints/12-telegram-sem-contexto.png)
+
+---
+
+## Estrutura do repositório
+
+```
+├── README.md
+├── planilha-modelo.xlsx              # abas Chamados, Log_Execucoes, Log_Erros, Consultas_Bot, Metricas
+├── sql/01-schema-supabase.sql        # pgvector, tabela documentos, match_documentos, ingestoes, feedback
+├── base-conhecimento/                # runbooks RB-001..005, FAQ, POL-001, PROC-001, histórico (CSV)
+├── workflows/
+│   ├── 00-ingestao-base-conhecimento.json
+│   ├── 01-triagem-incidentes.json    # fluxo principal
+│   ├── 02-tratamento-erros.json
+│   ├── 03-servidor-mcp.json
+│   ├── 04-bot-consulta-telegram.json
+│   └── 05-metricas-do-fluxo.json
+├── src/                              # código dos nós Code, prompts e geradores
+│   ├── validar_dados.js · verificar_duplicidade.js · enriquecer_endereco.js
+│   ├── interpretar_ia.js · montar_notificacao.js · registrar_decisao.js
+│   ├── prompt_agente_triagem.md
+│   ├── gerar_workflows.py · gerar_workflow_triagem.py · gerar_planilha.py
+├── self-hosted/                      # docker-compose (n8n + túnel), iniciar/importar/parar.sh, .env.exemplo
+├── testes/
+│   ├── testar.sh / testar-wsl.sh / testar.ps1
+│   ├── cenarios/*.json               # 10 cenários
+│   └── bot-perguntas-exemplo.md
+├── avaliacao/                        # golden set + guia de Evaluations
+└── docs/
+    ├── parte-teorica.md              # Parte Teórica (entregável 1)
+    ├── roteiro-video.md              # roteiro do pitch (entregável 3)
+    └── prints/                       # evidências
+
+```
