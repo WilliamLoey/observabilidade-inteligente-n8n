@@ -415,8 +415,6 @@ para uma aba inexistente.
 │   └── bot-perguntas-exemplo.md
 ├── avaliacao/                        # golden set + guia de Evaluations
 └── docs/
-    ├── parte-teorica.md              # Parte Teórica (entregável 1)
-    ├── roteiro-video.md              # roteiro do pitch (entregável 3)
     └── prints/                       # evidências
 
 ```
