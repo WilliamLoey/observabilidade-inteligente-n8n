@@ -1,0 +1,13 @@
+ticket_id,date,category,priority,summary,root_cause,applied_solution,resolution_time_h,team
+TK-20260901-0012,2026-09-01,technical,critical,Login unavailable for 3 Enterprise customers,Expired OAuth secret,Renewed AUTH_CLIENT_SECRET and restarted auth-api,1.5,Technical Support
+TK-20260903-0027,2026-09-03,billing,high,Duplicate card charge,Gateway retry after timeout,Refund of the 2nd transaction (ID RF-88213),4,Billing
+TK-20260905-0031,2026-09-05,technical,high,Orders not reaching the customer's ERP,Customer endpoint returning 504,Deliveries paused and reprocessed after the customer's fix,6,Technical Support
+TK-20260910-0044,2026-09-10,sales,low,Quote for 120 users,—,Forwarded to the senior executive; proposal sent,20,Sales
+TK-20260912-0052,2026-09-12,technical,high,System slow at month-end closing,New report without an index on orders,Index created on orders(company_id; date),3,Technical Support
+TK-20260918-0068,2026-09-18,technical,medium,Empty report export,Date filter with no data,Guidance given to the customer,1,Technical Support
+TK-20260922-0075,2026-09-22,billing,medium,Invoice amount different from the plan,Plan change without proration,Prorated credit note issued,5,Billing
+TK-20260925-0081,2026-09-25,technical,critical,Error 500 on login after deploy,Pending migration,Deploy rolled back and migration executed,0.8,Technical Support
+TK-20261002-0093,2026-10-02,technical,high,Webhook returning 429,Partner API rate limit,Smaller batch and exponential backoff,7,Technical Support
+TK-20261008-0104,2026-10-08,sales,low,Question about the trial period,—,Informed 14 days on the Business plan,0.5,Sales
+TK-20261015-0117,2026-10-15,technical,high,Too many connections on the database,Leaked connections in the reports service,PgBouncer pool enlarged and leak fixed,5,Technical Support
+TK-20261021-0126,2026-10-21,billing,high,Bank slip charged twice,Gateway retry after timeout,Refund (ID RF-90177) and idempotency key enabled,4,Billing

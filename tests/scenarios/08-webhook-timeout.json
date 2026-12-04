@@ -1,0 +1,7 @@
+{
+  "channel": "email",
+  "name": "Roberto Nunes",
+  "email": "roberto@distribuidora-exemplo.com.br",
+  "zip_code": "80010-000",
+  "message": "Orders stopped reaching our ERP. The webhook has been returning 504 since last night and we already have 300 orders backed up."
+}
